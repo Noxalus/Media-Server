@@ -14,6 +14,9 @@ volumes:
 ##############
 # Containers #
 ##############
+# Published ports are bound to 0.0.0.0 (IPv4 only). Without a host IP, Docker
+# also listens on [::], which can expose them over IPv6 and makes IPv6 clients
+# look like local ones to the *arr apps (skipping their login).
 services:
   ###########
   # Gluetun #
@@ -34,13 +37,10 @@ services:
       timeout: 5s
       retries: 12
     ports:
-      - 8888:8888/tcp                         # Gluetun Local Network HTTP proxy
-      - 8388:8388/tcp                         # Gluetun Local Network Shadowsocks
-      - 8388:8388/udp                         # Gluetun Local Network Shadowsocks
-      - ${GLUETUN_CONTROL_PORT:?err}:${GLUETUN_CONTROL_PORT:?err} # Gluetun Status Port
+      - 0.0.0.0:${GLUETUN_CONTROL_PORT:?err}:${GLUETUN_CONTROL_PORT:?err} # Gluetun Status Port
       # Comment out lines below if they are not going to use Gluetun VPN for Internet connection:
       # - ${WEBUI_PORT_SABNZBD:?err}:8080       # WebUI Portal: SABnzbd
-      - ${WEBUI_PORT_QBITTORRENT:?err}:${WEBUI_PORT_QBITTORRENT:?err}   # WebUI Portal: qBittorrent
+      - 0.0.0.0:${WEBUI_PORT_QBITTORRENT:?err}:${WEBUI_PORT_QBITTORRENT:?err}   # WebUI Portal: qBittorrent
     volumes:
       - ${PATH_DOCKER}/gluetun:/gluetun
     environment:
@@ -64,13 +64,20 @@ services:
       - VPN_ENDPOINT_PORT=${VPN_ENDPOINT_PORT}
       - VPN_PORT_FORWARDING=on
       - PORT_FORWARD_ONLY=true
+      # Posts to qBittorrent without logging in, which only works because qBittorrent
+      # skips auth for localhost. Keep anything reachable from outside (proxies,
+      # extra containers) out of this network namespace.
       - VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -qO- --retry-connrefused --post-data "json={\"listen_port\":{{PORTS}}}" http://localhost:${WEBUI_PORT_QBITTORRENT}/api/v2/app/setPreferences'
       - WIREGUARD_PUBLIC_KEY=${WIREGUARD_PUBLIC_KEY}
       - WIREGUARD_PRIVATE_KEY=${WIREGUARD_PRIVATE_KEY}
       - WIREGUARD_PRESHARED_KEY=${WIREGUARD_PRESHARED_KEY}
       - WIREGUARD_ADDRESSES=${WIREGUARD_ADDRESSES}
-      - HTTPPROXY=on
-      - SHADOWSOCKS=on
+      # Off: both proxies run inside qBittorrent's network namespace, so anyone able
+      # to use them reaches qBittorrent as 127.0.0.1 and skips its login. To turn
+      # them back on, also set HTTPPROXY_USER/HTTPPROXY_PASSWORD and
+      # SHADOWSOCKS_PASSWORD, and publish 8888/8388 again.
+      - HTTPPROXY=off
+      - SHADOWSOCKS=off
     networks:
       - mediastack
   ###############
@@ -105,15 +112,15 @@ services:
     image: plexinc/pms-docker:plexpass
     restart: unless-stopped
     ports:
-      - ${WEBUI_PORT_PLEX}:${WEBUI_PORT_PLEX}/tcp
-      - 3005:3005/tcp
-      - 8324:8324/tcp
-      - 32469:32469/tcp
+      - 0.0.0.0:${WEBUI_PORT_PLEX}:${WEBUI_PORT_PLEX}/tcp
+      - 0.0.0.0:3005:3005/tcp
+      - 0.0.0.0:8324:8324/tcp
+      - 0.0.0.0:32469:32469/tcp
       # - 1900:1900/udp
-      - 32410:32410/udp
-      - 32412:32412/udp
-      - 32413:32413/udp
-      - 32414:32414/udp
+      - 0.0.0.0:32410:32410/udp
+      - 0.0.0.0:32412:32412/udp
+      - 0.0.0.0:32413:32413/udp
+      - 0.0.0.0:32414:32414/udp
     environment:
       - PLEX_UID=${PUID}
       - PLEX_GID=${PGID}
@@ -180,7 +187,7 @@ services:
     volumes:
       - ${PATH_DOCKER}/prowlarr/config:/config
     ports:
-      - ${WEBUI_PORT_PROWLARR}:${WEBUI_PORT_PROWLARR}
+      - 0.0.0.0:${WEBUI_PORT_PROWLARR}:${WEBUI_PORT_PROWLARR}
     networks:
       - mediastack
   ###########
@@ -207,10 +214,10 @@ services:
   ################
   flaresolverr:
     container_name: flaresolverr
-    image: ghcr.io/flaresolverr/flaresolverr:pr-1282
+    image: ghcr.io/flaresolverr/flaresolverr:latest
     restart: unless-stopped
-    ports:
-      - ${FLARESOLVERR_PORT}:${FLARESOLVERR_PORT}
+    # Not published: only Prowlarr uses it, at http://flaresolverr:8191 on the
+    # mediastack network.
     networks:
       - mediastack
   # ##########
@@ -241,7 +248,7 @@ services:
     image: lscr.io/linuxserver/radarr:latest
     restart: unless-stopped
     ports:
-      - ${WEBUI_PORT_RADARR_MOVIES}:${WEBUI_PORT_RADARR_MOVIES}/tcp
+      - 0.0.0.0:${WEBUI_PORT_RADARR_MOVIES}:${WEBUI_PORT_RADARR_MOVIES}/tcp
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
@@ -262,7 +269,7 @@ services:
     image: lscr.io/linuxserver/radarr:latest
     restart: unless-stopped
     ports:
-      - ${WEBUI_PORT_RADARR_ANIME_MOVIES}:${WEBUI_PORT_RADARR_ANIME_MOVIES}/tcp
+      - 0.0.0.0:${WEBUI_PORT_RADARR_ANIME_MOVIES}:${WEBUI_PORT_RADARR_ANIME_MOVIES}/tcp
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
@@ -282,7 +289,7 @@ services:
     image: lscr.io/linuxserver/radarr:latest
     restart: unless-stopped
     ports:
-      - ${WEBUI_PORT_RADARR_CARTOON_MOVIES}:${WEBUI_PORT_RADARR_CARTOON_MOVIES}/tcp
+      - 0.0.0.0:${WEBUI_PORT_RADARR_CARTOON_MOVIES}:${WEBUI_PORT_RADARR_CARTOON_MOVIES}/tcp
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
@@ -302,7 +309,7 @@ services:
     image: lscr.io/linuxserver/sonarr:latest
     restart: unless-stopped
     ports:
-      - ${WEBUI_PORT_SONARR_ANIMES}:${WEBUI_PORT_SONARR_ANIMES}/tcp
+      - 0.0.0.0:${WEBUI_PORT_SONARR_ANIMES}:${WEBUI_PORT_SONARR_ANIMES}/tcp
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
@@ -322,7 +329,7 @@ services:
     image: lscr.io/linuxserver/sonarr:latest
     restart: unless-stopped
     ports:
-      - ${WEBUI_PORT_SONARR_SERIES}:${WEBUI_PORT_SONARR_SERIES}/tcp
+      - 0.0.0.0:${WEBUI_PORT_SONARR_SERIES}:${WEBUI_PORT_SONARR_SERIES}/tcp
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
@@ -369,13 +376,15 @@ services:
     cap_add:
       - NET_ADMIN
     ports:
-      - '9091:9091'
+      - '0.0.0.0:9091:9091'
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TIME_ZONE}
-      - USER=${TRANSMISSION_USERNAME}
-      - PASS=${TRANSMISSION_PASSWORD}
+      # haugene's image reads TRANSMISSION_RPC_*, not linuxserver's USER/PASS.
+      - TRANSMISSION_RPC_AUTHENTICATION_REQUIRED=true
+      - TRANSMISSION_RPC_USERNAME=${TRANSMISSION_USERNAME:?err}
+      - TRANSMISSION_RPC_PASSWORD=${TRANSMISSION_PASSWORD:?err}
       - OPENVPN_PROVIDER=${OPENVPN_PROVIDER}
       - OPENVPN_CONFIG=${OPENVPN_CONFIG}
       - OPENVPN_USERNAME=${OPENVPN_USERNAME}
@@ -393,7 +402,6 @@ services:
       - ${PATH_DOWNLOAD}:/data
       - ${PATH_DOWNLOAD}:/downloads
       - ${PATH_DOWNLOAD}:/watch
-      - ${PATH_MEDIA}:/media
     networks:
       - mediastack
   ############
@@ -493,8 +501,10 @@ services:
     restart: unless-stopped
     environment:
       - TZ=${TIME_ZONE}
+      - BASIC_AUTH_USERNAME=${PINCHFLAT_USERNAME:?err}
+      - BASIC_AUTH_PASSWORD=${PINCHFLAT_PASSWORD:?err}
     ports:
-      - '8945:8945'
+      - '0.0.0.0:8945:8945'
     volumes:
       - ${PATH_DOCKER}/pinchflat/config:/config
       - ${PATH_MEDIA}/Youtube:/downloads
@@ -517,7 +527,7 @@ services:
     volumes:
       - ${PATH_DOCKER}/yamtrack/db:/yamtrack/db
     ports:
-      - "8000:8000"
+      - "0.0.0.0:8000:8000"
     networks:
       - mediastack
   #########
