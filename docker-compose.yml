@@ -137,7 +137,7 @@ services:
   #     - PUID=${PUID}
   #     - PGID=${PGID}
   #     - TZ=${TIME_ZONE}
-  #     - JELLYFIN_PublishedServerUrl=192.168.0.40 #optional
+  #     - JELLYFIN_PublishedServerUrl=192.168.1.2 #optional
   #   volumes:
   #     - ${PATH_JELLYFIN}/config:/config
   #     - ${PATH_MEDIA}:/media:ro
@@ -251,6 +251,7 @@ services:
       - ${PATH_DOCKER}/radarr/config:/config
       - ${PATH_DOWNLOAD}:/downloads
       - ${PATH_MEDIA}/Movies/Films:/media
+      - ${PATH_MEDIA}/Documentaries/Films:/documentaries
     networks:
       - mediastack
   #############################
